@@ -67,7 +67,10 @@ tasks:
     desc: "Crée la structure de base de TYPO3 avec Composer"
     silent: true
     cmds:
-    - docker run --rm -v $(pwd):/var/www -w /var/www $(awk '/www:/ {f=1} f && /image:/ {print $2; exit}' {{.DOCKERCOMPOSEFILE}}) composer create-project typo3/cms-base-distribution apps --no-interaction
+    - |
+      if [ ! -d apps ]; then
+        docker run --rm -v $(pwd):/var/www -w /var/www $(awk '/www:/ {f=1} f && /image:/ {print $2; exit}' {{.DOCKERCOMPOSEFILE}}) composer create-project typo3/cms-base-distribution apps --no-interaction
+      fi
 
   getapacheconf:
     desc: "Récupère la configuration Apache depuis l'image Docker"
