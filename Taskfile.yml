@@ -148,6 +148,8 @@ tasks:
   exec:
     desc: "Exécute une commande dans un conteneur en cours d'exécution"
     cmds:
+    - task: env:init
+    - task: env:validate
     - task: copysql
     - task: getpull-image"
     - task: getapacheconf
