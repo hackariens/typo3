@@ -41,7 +41,7 @@ task create:apps
 ## Launch
 
 ``` sh
-task typo3:exec
+task exec
 ```
 
 ## Author

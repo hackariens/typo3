@@ -19,7 +19,7 @@ vars:
   ENVIRONMENT: '{{.ENVIRONMENT | default "development"}}'
   STACK_NAME: '{{.STACK | default "typo3"}}'
   FOLDERSQL: '{{.FOLDERSQL | default "database_init"}}'
-  FILESQL: '{{.FILESQL | default "dump.sql"}}'
+  FILESQL: '{{.FILESQL | default "01_typo3.sql"}}'
   FOLDERLAMPY: '{{.FOLDERLAMPY | default "lampy"}}'
   SERVERNAME: '{{.SERVERNAME | default "typo3.traefik.me"}}'
   DOCKERCOMPOSEFILE: '{{.DOCKERCOMPOSEFILE | default "docker-compose-lampy.yml"}}'
@@ -69,7 +69,7 @@ tasks:
     cmds:
     - docker run --rm -v $(pwd):/var/www -w /var/www $(awk '/www:/ {f=1} f && /image:/ {print $2; exit}' {{.DOCKERCOMPOSEFILE}}) composer create-project typo3/cms-base-distribution apps --no-interaction
 
-  typo3:getapacheconf:
+  getapacheconf:
     desc: "Récupère la configuration Apache depuis l'image Docker"
     silent: true
     cmds:
@@ -92,7 +92,7 @@ tasks:
         SERVERNAME: "{{.SERVERNAME}}"
         APACHE_DOCUMENT_ROOT: "/var/www/public"
 
-  typo3:copysql:
+  copysql:
     desc: "Copie le fichier SQL de dump dans le dossier typo3"
     silent: true
     cmds:
@@ -102,7 +102,7 @@ tasks:
         DEST_DIR: "{{.FOLDERLAMPY}}/mariadb_init/"
         FORCE: true
 
-  typo3:getpull-image:
+  getpull-image:
     desc: "Télécharge les images Docker définies dans le docker-compose.yml"
     silent: true
     cmds:
@@ -110,7 +110,7 @@ tasks:
       vars:
         COMPOSE_FILE: "{{.DOCKERCOMPOSEFILE}}"
 
-  typo3:deploy:
+  deploy:
     desc: "Déploie les stacks Docker définies dans les fichiers docker-compose"
     silent: true
     cmds:
@@ -119,13 +119,13 @@ tasks:
         COMPOSE_FILE: "{{.DOCKERCOMPOSEFILE}}"
         STACK_NAME: "{{.STACK_NAME}}"
 
-  typo3:install-first:
+  install-first:
     desc: "Installation initiale de Composer et des dépendances"
     silent: true
     cmds:
     - docker run --rm -v $(pwd)/apps:/var/www -w /var/www $(awk '/www:/ {f=1} f && /image:/ {print $2; exit}' {{.DOCKERCOMPOSEFILE}}) composer install
 
-  typo3:waiting:
+  waiting:
     desc: "Attend que les services soient opérationnels"
     silent: true
     cmds:
@@ -134,7 +134,7 @@ tasks:
         CONTAINERS: "www"
         STACK_NAME: "{{.STACK_NAME}}"
 
-  typo3:ls:
+  ls:
     desc: "Liste les stacks et services Docker"
     silent: true
     cmds:
@@ -142,26 +142,27 @@ tasks:
       vars:
         STACK_NAME: "{{.STACK_NAME}}"
 
-  typo3:exec:
+  exec:
     desc: "Exécute une commande dans un conteneur en cours d'exécution"
     cmds:
-    - task: typo3:copysql
-    - task: typo3:getpull-image
-    - task: typo3:getapacheconf
-    - task: typo3:deploy
-    - task: typo3:waiting
-    - task: typo3:ls
+    - task: copysql
+    - task: getpull-image
+    - task -d "{{.FOLDERLAMPY}}" sql FILE="mariadb_init/{{.FILESQL}}"
+    - task: getapacheconf
+    - task: deploy
+    - task: waiting
+    - task: ls
 
-  typo3:bash:
-    desc: "Ouvre un shell bash dans le conteneur www"
+  shell:
+    desc: "Ouvre un shell dans le conteneur www"
     silent: true
     cmds:
     - task: docker:stack:shell
       vars:
-        STACK_NAME: "typo3"
+        STACK_NAME: "{{.PROJECT_NAME}}"
         SERVICE_NAME: "www"
 
-  typo3:cmd-exec:
+  cmd:
     desc: "Affiche les informations typo3"
     silent: true
     vars:
@@ -169,7 +170,7 @@ tasks:
     cmds:
     - task: docker:stack:exec
       vars:
-        STACK_NAME: "typo3"
+        STACK_NAME: "{{.PROJECT_NAME}}"
         SERVICE_NAME: "www"
         COMMAND: "{{.COMMAND}}"
         INTERACTIVE: "{{.INTERACTIVE}}"
@@ -180,7 +181,7 @@ tasks:
     vars:
       CMD: '{{.CMD | default ""}}'
     cmds:
-    - task: typo3:cmd-exec
+    - task: cmd
       vars:
         COMMAND: "composer {{.CMD}}"
 
@@ -247,3 +248,24 @@ tasks:
     - task: composer:exec
       vars:
         CMD: "install --no-progress --prefer-dist --optimize-autoloader --no-dev"
+
+  hooks:install:
+    desc: "Active les hooks Git versionnés (.githooks)"
+    cmds:
+    - git config core.hooksPath .githooks
+    - chmod +x .githooks/*
+    - echo "✅ Hooks Git activés (.githooks)"
+
+  hooks:uninstall:
+    desc: "Désinstalle les hooks Git (revient aux hooks par défaut)"
+    cmds:
+    - git config --unset core.hooksPath || true
+    - echo "✅ Hooks Git désinstallés"
+
+
+  remove:
+    desc: "Remove stack {{.PROJECT_NAME}}"
+    cmds:
+    - task: docker:stack:remove
+      vars:
+        STACK_NAME: "{{.PROJECT_NAME}}"
